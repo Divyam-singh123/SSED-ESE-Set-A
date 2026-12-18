@@ -1,50 +1,40 @@
-# Online Bookstore deployment
+# Online Bookstore on Kubernetes
 
-Name and university roll number: fill in before submission.
-Docker Hub links: paste the two links printed by setup.ps1.
-Evidence: see evidence/ after verification.
+Divyam Singh · 202401100300104 · AI316B · SSED Set A
 
-## Reproduce on a local lab cluster
+[PR #120](https://github.com/atindeRR/SSED-ESE-Set-A/pull/120) · [Successful run #2](https://github.com/Divyam-singh123/SSED-ESE-Set-A/actions/runs/50236040181) · [Report](SSED-SetA-Divyam-Singh-202401100300104.pdf) · [Screenshots and raw results](evidence/run-2/)
 
-Use a fresh fork of Set A with the supplied source, Git, Windows PowerShell, Docker Desktop in Linux container mode, kubectl and Minikube. Create public Docker Hub repositories bookstore-api and bookstore-web. From the repository root run:
+## Verified results
 
-~~~powershell
-minikube start --driver=docker
-kubectl config current-context
-docker login
-powershell -NoProfile -ExecutionPolicy Bypass -File .\setup.ps1 -Hub YOUR_DOCKER_ID
-powershell -NoProfile -ExecutionPolicy Bypass -File .\ports.ps1
-~~~
+Commit `2f2eacf56cb1e9f13e24979aeff706c530e77ded` ran on GitHub Actions using a temporary Kind cluster. All five pods reported 1/1 Ready with no restarts. The 1 GiB PostgreSQL claim was Bound. The catalogue returned two books and the browser received HTTP 201 for order ORD-1797573527104. Both the backend and cAdvisor scrape targets were UP. The controlled HTTP 503 test moved the Grafana rule from Pending at 05:59:30 UTC to Firing at 06:01:30 UTC on 18 December 2026.
 
-Check the context is minikube before deploying. The script applies individual manifests under deploy/, generates the book-auth Secret once, provisions monitoring from monitoring/, builds and pushes both v1 images, waits for PostgreSQL and starts the application. Never apply secret.example.yaml or commit real credentials. Keep all four forwarding windows open. If rebuilding changed images, choose a fresh tag in setup.ps1 and deploy/app.yaml to avoid a cached v1.
+## Reproduce the tested deployment
 
-React uses relative URLs through Nginx to backend:3000. Express reads DATABASE_URL assembled from Secret and ConfigMap values and connects to postgres:5432. PostgreSQL stores its catalogue on pgdata. Demo orders return HTTP 201 and are not persisted. The frontend is a NodePort Service. These local URLs work with the forwards running on the cluster host.
+1. In [the fork](https://github.com/Divyam-singh123/SSED-ESE-Set-A/actions/workflows/bookstore.yml), a maintainer can select **Run workflow** on main. The workflow needs read access to contents and write access to packages. It is scoped to this fork. The runner installs Kind, builds both images, pushes them to GHCR and loads the same builds into Kind.
+2. The workflow runs verification/prepare.py before building. This sets relative API URLs for Nginx and adds a loopback-only HTTP 503 test route. verification/deploy.sh applies the bookstore namespace, generated Secret, database, application and monitoring resources. The backend reads DATABASE_URL from the environment. Its health probes use /health. The frontend uses NodePort and local port forwarding. The generated credentials are excluded from this submission.
+3. verification/capture.py exercises the catalogue and demo order, queries Prometheus, provisions Grafana through the API and collects live results. Download Bookstore-Evidence under the run summary. The temporary cluster is removed when the job ends. The PDF and filtered evidence from run 2 are committed here for review.
+4. For a separate local Minikube run on Windows, follow [the local procedure](SETUP.md) with your Docker Hub ID. For local alert verification, use the 30-second evaluation interval in monitoring/alerts.yaml. The GitHub run used GHCR and Kind.
 
-## Verification
+## Runner URLs during the test
 
-- Run kubectl -n bookstore get pods,svc,pvc and check five Ready pods and a Bound claim.
-- http://localhost:8080 shows the catalogue. Click Place demo order and capture the confirmation.
-- http://localhost:3001/health should report ok. Check http://localhost:3001/metrics for http_requests_total and process_cpu_seconds_total.
-- http://localhost:9090/targets should show backend and cadvisor UP. The node scrape uses nodes/metrics access and skips kubelet certificate validation for this isolated lab only.
-- At http://localhost:9090/query run the first three expressions in monitoring/queries.txt separately after at least two scrapes. Capture each result. They measure average requests per second over five minutes, cumulative counts by HTTP status since process start, and total CPU cores used by bookstore containers over five minutes. Probe and scrape requests also count.
-- For http://localhost:3000/d/bookstore use admin. Retrieve the generated password privately in PowerShell:
+| Service | Forwarded URL |
+| --- | --- |
+| Catalogue | http://localhost:8080 |
+| Backend | http://localhost:3001/health and http://localhost:3001/metrics |
+| Prometheus | http://localhost:9090/targets |
+| Grafana | http://localhost:3000/d/bookstore/online-bookstore-monitoring |
 
-~~~powershell
-[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String((kubectl -n bookstore get secret book-auth -o jsonpath='{.data.GRAFANA_PASSWORD}')))
-~~~
+These URLs are available only while the corresponding ports are forwarded. The run assigned frontend NodePort 30791.
 
-The dashboard filters CPU to the backend container. Availability uses the backend scrape result as a proxy because kube-state-metrics is not installed by this setup. Export the live dashboard JSON into evidence/ and capture all four panels.
+## Published images
 
-## Controlled alert test
+Both images use the full tested commit as tag. The [push log](evidence/run-2/registry.txt) records both content digests. Package access depends on registry visibility.
 
-Open Grafana Alerting > Alert rules. Run:
+- [ghcr.io/divyam-singh123/bookstore-api](https://github.com/users/Divyam-singh123/packages/container/package/bookstore-api)
+- [ghcr.io/divyam-singh123/bookstore-web](https://github.com/users/Divyam-singh123/packages/container/package/bookstore-web)
 
-~~~powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File .\test-alert.ps1
-~~~
+## Monitoring
 
-The script calls a loopback-only test route inside the backend twice per second for 210 seconds. HTTP 503 is expected. Capture Pending and Firing. Every 15 seconds the rule checks the last minute of traffic. The 5xx percentage must remain above 5% for two minutes. Traffic below 0.1 requests per second produces zero and a missing error series defaults to zero. After the test stops, wait for the one-minute window to clear and verify recovery. The fourth expression in monitoring/queries.txt shows the percentage. No external notification channel is required.
+[Prometheus configuration](evidence/run-2/prometheus.yml) · [PromQL](evidence/run-2/queries.txt) · [Grafana dashboard export](evidence/run-2/dashboard-export.json) · [Active rule group](evidence/run-2/active-group.json)
 
-## Troubleshooting
-
-Run kubectl -n bookstore get events --sort-by=.lastTimestamp and kubectl -n bookstore logs deployment/backend. For an empty CPU panel, inspect the cadvisor target error first. For a forwarding error close only the affected forward and run kubectl -n bookstore port-forward svc/frontend 8080:80 or substitute the service and ports from ports.ps1. Monitoring history is temporary. Capture evidence before stopping Minikube.
+The five-minute rate query returned 0.017916 requests/s. The cumulative status query returned 26 HTTP 200 responses and one HTTP 201 response before the test. The CPU query measured 0.01551 cores across the namespace. The dashboard filters CPU to the backend and uses scrape availability as a proxy for backend availability. The alert evaluates every 30 seconds and requires over 5% HTTP 5xx responses for two minutes. A minimum rate of 0.1 requests/s suppresses low-traffic alerts.

@@ -1,0 +1,14 @@
+{
+  "url": "http://127.0.0.1:8080/api/orders",
+  "status": 201,
+  "response": {
+    "message": "Demo order accepted",
+    "bookIds": [
+      1
+    ],
+    "orderId": "ORD-1797573527104"
+  },
+  "dialog": [
+    "Demo order accepted"
+  ]
+}

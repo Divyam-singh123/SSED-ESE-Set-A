@@ -1,0 +1,51 @@
+ghcr.io/divyam-singh123/bookstore-api:2f2eacf56cb1e9f13e24979aeff706c530e77ded
+The push refers to repository [ghcr.io/divyam-singh123/bookstore-api]
+ffb1f2a38bd0: Preparing
+26ab6e3603ad: Preparing
+cee2a10e6466: Preparing
+748b7dbb4231: Preparing
+b69cc6cd0a35: Preparing
+dd7df07990db: Preparing
+45c08a342abe: Preparing
+192ef72f2d77: Preparing
+dd7df07990db: Waiting
+45c08a342abe: Waiting
+192ef72f2d77: Waiting
+b69cc6cd0a35: Layer already exists
+dd7df07990db: Layer already exists
+45c08a342abe: Layer already exists
+192ef72f2d77: Layer already exists
+ffb1f2a38bd0: Pushed
+cee2a10e6466: Pushed
+748b7dbb4231: Pushed
+26ab6e3603ad: Pushed
+2f2eacf56cb1e9f13e24979aeff706c530e77ded: digest: sha256:58a192b3767c633c43e9670a02b7454a3ffdbb43e6790d5dad6fe0fc5e048856 size: 1990
+ghcr.io/divyam-singh123/bookstore-web:2f2eacf56cb1e9f13e24979aeff706c530e77ded
+The push refers to repository [ghcr.io/divyam-singh123/bookstore-web]
+cb5e59ed742b: Preparing
+915c1e5290a7: Preparing
+f935031e0cf1: Preparing
+e9e58b736279: Preparing
+182e05456711: Preparing
+0adef21feb58: Preparing
+e5f074e6c5f7: Preparing
+fb4eeab0813d: Preparing
+7afe51943972: Preparing
+75f1d9657d88: Preparing
+fb4eeab0813d: Waiting
+7afe51943972: Waiting
+75f1d9657d88: Waiting
+0adef21feb58: Waiting
+e5f074e6c5f7: Waiting
+f935031e0cf1: Layer already exists
+e9e58b736279: Layer already exists
+182e05456711: Layer already exists
+e5f074e6c5f7: Layer already exists
+0adef21feb58: Layer already exists
+fb4eeab0813d: Layer already exists
+7afe51943972: Layer already exists
+75f1d9657d88: Layer already exists
+cb5e59ed742b: Pushed
+915c1e5290a7: Pushed
+2f2eacf56cb1e9f13e24979aeff706c530e77ded: digest: sha256:4b3d193e18919c75b4c7f0532facaba62f022a2aaa5716fe77b5471e4395b3a6 size: 2405
+Both pushes completed
