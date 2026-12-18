@@ -3,7 +3,7 @@ groups:
 - orgId: 1
   name: Bookstore checks
   folder: Bookstore
-  interval: 15s
+  interval: 30s
   rules:
   - uid: bookstore5xx
     title: Bookstore HTTP 5xx above 5 percent

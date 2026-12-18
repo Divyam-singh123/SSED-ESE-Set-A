@@ -1,0 +1,82 @@
+{
+  "uid": "bookstore5xx",
+  "title": "Bookstore HTTP 5xx above 5 percent",
+  "condition": "B",
+  "data": [
+    {
+      "refId": "A",
+      "relativeTimeRange": {
+        "from": 120,
+        "to": 0
+      },
+      "datasourceUid": "prom",
+      "model": {
+        "refId": "A",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "prom"
+        },
+        "intervalMs": 1000,
+        "maxDataPoints": 43200,
+        "expr": "(100 * (sum(rate(http_requests_total{status_code=~\"5..\"}[1m])) or vector(0)) / clamp_min(sum(rate(http_requests_total[1m])), 0.001)) * (sum(rate(http_requests_total[1m])) >= bool 0.1)",
+        "instant": true,
+        "range": false,
+        "editorMode": "code"
+      }
+    },
+    {
+      "refId": "B",
+      "relativeTimeRange": {
+        "from": 0,
+        "to": 0
+      },
+      "datasourceUid": "__expr__",
+      "model": {
+        "refId": "B",
+        "datasource": {
+          "type": "__expr__",
+          "uid": "__expr__"
+        },
+        "intervalMs": 1000,
+        "maxDataPoints": 43200,
+        "type": "threshold",
+        "expression": "A",
+        "conditions": [
+          {
+            "type": "query",
+            "query": {
+              "params": [
+                "B"
+              ]
+            },
+            "reducer": {
+              "type": "last",
+              "params": []
+            },
+            "operator": {
+              "type": "and"
+            },
+            "evaluator": {
+              "type": "gt",
+              "params": [
+                5
+              ]
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "noDataState": "NoData",
+  "execErrState": "Error",
+  "annotations": {
+    "summary": "Bookstore 5xx share above 5% for two minutes"
+  },
+  "for": "2m",
+  "orgID": 1,
+  "folderUID": "bookstore-alerts",
+  "ruleGroup": "Bookstore checks",
+  "labels": {
+    "service": "bookstore"
+  }
+}

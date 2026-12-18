@@ -45,25 +45,27 @@ api='http://127.0.0.1:3001'
 prom='http://127.0.0.1:9090'
 graf='http://127.0.0.1:3000'
 try:
-    for svc,port in [('frontend','8080:80'),('backend','3001:3000'),('prometheus','9090:9090'),('grafana','3000:3000')]:
+    for svc,port in [('frontend','8080:80'),('backend','3001:3000'),('prometheus','9090:9090')]:
         processes.append(subprocess.Popen(k+['port-forward','svc/'+svc,port,'--address','127.0.0.1'],stdout=subprocess.DEVNULL))
     with sync_playwright() as pw:
         browser=pw.chromium.launch(channel='chrome',headless=True)
         page=browser.new_page(viewport={'width':1540,'height':925})
         record('01-resources','kubectl -n bookstore get pods,svc,pvc',(out/'resources.txt').read_text())
         if (out/'registry.txt').exists():
-            record('02-registry','GitHub Container Registry | Docker push log',(out/'registry.txt').read_text()[-1150:])
-        for url in [api+'/health',web+'/api/books',prom+'/-/ready',graf+'/api/health']:
+            record('02-registry','GitHub Container Registry | Published images','\n'.join(x for x in (out/'registry.txt').read_text().splitlines() if 'ghcr.io/' in x or 'digest:' in x or 'Both pushes' in x))
+        for url in [api+'/health',web+'/api/books',prom+'/-/ready']:
             for i in range(45):
                 try:
                     get(url)
                     break
                 except Exception:
-                    if i==44: raise
+                    if i==44: raise RuntimeError("Unavailable endpoint "+url)
                     time.sleep(2)
+        save('books.json',json.loads(get(web+'/api/books')))
         page.goto(web)
         btn=page.get_by_role('button',name='Place demo order').first
         btn.wait_for(timeout=15000)
+        page.wait_for_timeout(500)
         snap('03-catalogue','React catalogue loaded from PostgreSQL')
         messages=[]
         def dialog(d):
@@ -100,21 +102,50 @@ try:
             require(bool(result),'No data for '+expr)
             save('query'+str(idx+1)+'.json',result)
             record('08-query'+str(idx+1),['HTTP requests per second','Request counts by status','Bookstore container CPU in cores'][idx],expr+'\n\nPrometheus instant query result\n'+json.dumps(result,indent=2)[:1050])
+        subprocess.run(k+['rollout','status','deployment/grafana','--timeout=90s'],check=True)
+        processes.append(subprocess.Popen(k+['port-forward','svc/grafana','3000:3000','--address','127.0.0.1'],stdout=subprocess.DEVNULL))
+        for i in range(30):
+            try:
+                get(graf+'/api/health')
+                break
+            except Exception:
+                if i==29: raise
+                time.sleep(1)
         password=base64.b64decode(subprocess.check_output(k+['get','secret','book-auth','-o','jsonpath={.data.GRAFANA_PASSWORD}'])).decode()
         login=page.request.post(graf+'/login',data={'user':'admin','password':password})
         if not login.ok: raise RuntimeError('Grafana local login failed')
+        def create(path,body):
+            reply=page.request.post(graf+path,data=body,headers={'X-Disable-Provenance':'true'})
+            if not reply.ok:
+                save('grafana-api-error.txt',path+' '+str(reply.status)+' '+reply.text()[:1000])
+                raise RuntimeError('Grafana provisioning failed at '+path+' '+str(reply.status))
+            return reply.json()
+        create('/api/datasources',{'name':'Prometheus','type':'prometheus','uid':'prom','isDefault':True,'access':'proxy','url':'http://prometheus:9090','jsonData':{'timeInterval':'10s'}})
+        create('/api/dashboards/db',{'dashboard':json.loads(Path('monitoring/dashboard.json').read_text()),'overwrite':True})
         dash=page.request.get(graf+'/api/dashboards/uid/bookstore').json()['dashboard']
         save('dashboard-export.json',dash)
         dashurl=graf+'/d/bookstore/online-bookstore-monitoring?from=now-10m&to=now&kiosk'
         visit(dashurl,'09-dashboard','Grafana | Online Bookstore Monitoring')
         require('HTTP requests per second' in page.locator('body').inner_text(),'Check Grafana dashboard')
-        test="const t=setInterval(()=>fetch('http://127.0.0.1:3000/demo-503').then(r=>r.text()).catch(()=>{}),500);setTimeout(()=>clearInterval(t),210000)"
+        create('/api/folders',{'uid':'bookstore-alerts','title':'Bookstore'})
+        rule=json.loads(Path('verification/rule.json').read_text())
+        create('/api/v1/provisioning/alert-rules',rule)
+        path='/api/v1/provisioning/folder/bookstore-alerts/rule-groups/Bookstore%20checks'
+        group=page.request.get(graf+path)
+        if group.ok:
+            payload=group.json()
+            payload['interval']=30
+            updated=page.request.put(graf+path,data=payload,headers={'X-Disable-Provenance':'true'})
+            if not updated.ok: print('Using Grafana default evaluation interval')
+            save('active-group.json',page.request.get(graf+path).json())
+        test="const t=setInterval(()=>fetch('http://127.0.0.1:3000/demo-503').then(r=>r.text()).catch(()=>{}),500);setTimeout(()=>clearInterval(t),280000)"
         processes.append(subprocess.Popen(k+['exec','deployment/backend','--','node','-e',test]))
         seen=set()
-        for i in range(23):
+        for i in range(30):
             time.sleep(9)
             reply=page.request.get(graf+'/api/prometheus/grafana/api/v1/rules')
             if not reply.ok: continue
+            if i%4==0:save('evaluation.json',reply.json())
             rules=[r for g in reply.json()['data']['groups'] for r in g['rules'] if 'Bookstore HTTP' in r.get('name','')]
             if not rules: continue
             state=rules[0].get('state','unknown').lower()
@@ -129,6 +160,10 @@ try:
         visit(dashurl,'12-dashboard','Grafana during the controlled HTTP 503 test')
         browser.close()
 finally:
+    status=subprocess.run(k+['get','pods,svc,pvc'],capture_output=True,text=True)
+    if status.returncode==0:save('final-status.txt',status.stdout)
+    logs=subprocess.run(k+['logs','deployment/grafana','--tail=120'],capture_output=True,text=True)
+    save('grafana-diagnostics.txt','\n'.join(line[:550] for line in logs.stdout.splitlines() if ('level=error' in line or 'level=warn' in line) and not any(x in line.lower() for x in ['password','token','secret','cookie','authorization'])))
     for p in processes:
         if p.poll() is None: p.terminate()
     report()

@@ -11,11 +11,12 @@ kubectl apply -f deploy/database.yaml
 for pair in prom-config:prometheus.yml sources:sources.yaml providers:providers.yaml dashboard:dashboard.json alerts:alerts.yaml; do
   k create configmap "${pair%:*}" --from-file="monitoring/${pair#*:}"
 done
-kubectl apply -f deploy/monitor.yaml
+# Provision Grafana through its HTTP API after the app and Prometheus tests.
+kubectl apply -f verification/runner-monitor.yaml
 k rollout status deployment/postgres --timeout=240s
 sed -E 's#image: .*/bookstore-(api|web):v1#image: bookstore-\1:v1#g' deploy/app.yaml > evidence/application.yaml
 kubectl apply -f evidence/application.yaml
-for name in backend frontend prometheus grafana; do
+for name in backend frontend prometheus; do
   k rollout status deployment/"$name" --timeout=200s
 done
 k get pods,svc,pvc | tee evidence/resources.txt

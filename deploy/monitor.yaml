@@ -122,13 +122,22 @@ spec:
               key: GRAFANA_PASSWORD
         volumeMounts:
         - name: sources
-          mountPath: /etc/grafana/provisioning/datasources
+          mountPath: /etc/grafana/provisioning/datasources/sources.yaml
+          subPath: sources.yaml
         - name: providers
-          mountPath: /etc/grafana/provisioning/dashboards
+          mountPath: /etc/grafana/provisioning/dashboards/providers.yaml
+          subPath: providers.yaml
         - name: dashboard
-          mountPath: /var/lib/grafana/dashboards
+          mountPath: /var/lib/grafana/dashboards/dashboard.json
+          subPath: dashboard.json
         - name: alerts
-          mountPath: /etc/grafana/provisioning/alerting
+          mountPath: /etc/grafana/provisioning/alerting/alerts.yaml
+          subPath: alerts.yaml
+        readinessProbe:
+          httpGet:
+            path: /api/health
+            port: 3000
+          periodSeconds: 4
       volumes:
       - name: sources
         configMap:
