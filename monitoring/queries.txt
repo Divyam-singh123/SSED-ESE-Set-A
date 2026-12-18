@@ -1,0 +1,7 @@
+sum(rate(http_requests_total[5m]))
+
+sum by (status_code) (http_requests_total)
+
+sum(rate(container_cpu_usage_seconds_total{namespace="bookstore", container!="", container!="POD"}[5m]))
+
+(100 * (sum(rate(http_requests_total{status_code=~"5.."}[1m])) or vector(0)) / clamp_min(sum(rate(http_requests_total[1m])), 0.001)) * (sum(rate(http_requests_total[1m])) >= bool 0.1)
