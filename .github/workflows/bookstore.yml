@@ -1,0 +1,76 @@
+name: Bookstore live test
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/bookstore.yml', 'verification/**']
+permissions:
+  contents: read
+  packages: write
+jobs:
+  bookstore:
+    if: github.repository == 'Divyam-singh123/SSED-ESE-Set-A' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 22
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Prepare and build the two supplied applications
+        run: |
+          mkdir -p evidence
+          echo "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" > evidence/run.txt
+          echo "$GITHUB_SHA" >> evidence/run.txt
+          echo "REG=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}" >> "$GITHUB_ENV"
+          python3 verification/prepare.py
+          docker build -t bookstore-api:v1 backend
+          docker build -t bookstore-web:v1 frontend
+      - name: Publish images to the fork owner's GitHub Container Registry
+        id: publish
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          trap 'docker logout ghcr.io' EXIT
+          for app in bookstore-api bookstore-web; do
+            image="$REG/$app:$GITHUB_SHA"
+            docker tag "$app:v1" "$image"
+            echo "$image" | tee -a evidence/registry.txt
+            docker push "$image" | tee -a evidence/registry.txt
+          done
+          echo "Both pushes completed" >> evidence/registry.txt
+        shell: bash
+      - uses: helm/kind-action@v1.12.0
+        with:
+          cluster_name: bookstore
+          version: v0.27.0
+          node_image: kindest/node:v1.32.2
+          wait: 120s
+      - name: Deploy bookstore and monitoring
+        run: bash verification/deploy.sh
+      - name: Collect live screenshots and export dashboard
+        run: |
+          python3 -m venv "$RUNNER_TEMP/live"
+          "$RUNNER_TEMP/live/bin/pip" install -q playwright reportlab
+          "$RUNNER_TEMP/live/bin/python" verification/capture.py
+      - name: Collect status even on a partial run
+        if: always()
+        run: |
+          mkdir -p evidence
+          echo "Registry step outcome: ${{ steps.publish.outcome }}" >> evidence/run.txt
+          if kubectl --request-timeout=5s get ns bookstore >/dev/null 2>&1; then
+            kubectl -n bookstore get pods,svc,pvc -o wide > evidence/resources.txt
+            kubectl -n bookstore get events --sort-by=.lastTimestamp > evidence/events.txt
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Bookstore-Evidence
+          path: evidence/
+          retention-days: 7
+      - name: Report any registry failure
+        if: steps.publish.outcome != 'success'
+        run: |
+          echo "::error::Check registry permissions. The cluster used the local builds."
+          exit 1
